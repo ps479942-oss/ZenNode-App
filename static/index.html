@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZenNode | Academic Wellness</title>
+    <style>
+        /* CSS: Calming, Modern, and Mobile-Responsive */
+        :root {
+            --primary-bg: #f5f7f5;
+            --chat-bg: #ffffff;
+            --user-msg: #dcedc8;
+            --bot-msg: #f0f4f0;
+            --text-main: #334e36;
+            --text-muted: #6b8e6f;
+            --accent: #81c784;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--primary-bg);
+            color: var(--text-main);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        #app-container {
+            width: 100%;
+            max-width: 600px;
+            height: 100vh;
+            background-color: var(--chat-bg);
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+        }
+
+        /* Desktop framing */
+        @media (min-width: 601px) {
+            #app-container {
+                height: 90vh;
+                border-radius: 16px;
+                overflow: hidden;
+            }
+        }
+
+        header {
+            background-color: var(--chat-bg);
+            padding: 20px;
+            text-align: center;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        header h1 {
+            font-size: 1.2rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+
+        header p {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        #chat-box {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            background-color: var(--chat-bg);
+        }
+
+        .message {
+            max-width: 85%;
+            padding: 12px 16px;
+            border-radius: 12px;
+            line-height: 1.5;
+            font-size: 0.95rem;
+            word-wrap: break-word;
+            animation: fadeIn 0.3s ease-in-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .user-message {
+            background-color: var(--user-msg);
+            align-self: flex-end;
+            border-bottom-right-radius: 4px;
+        }
+
+        .bot-message {
+            background-color: var(--bot-msg);
+            align-self: flex-start;
+            border-bottom-left-radius: 4px;
+        }
+
+        #input-area {
+            padding: 16px 20px;
+            background-color: var(--chat-bg);
+            border-top: 1px solid #e0e0e0;
+            display: flex;
+            gap: 10px;
+        }
+
+        #user-input {
+            flex: 1;
+            padding: 12px 16px;
+            border: 1px solid #dcdcdc;
+            border-radius: 24px;
+            outline: none;
+            font-size: 0.95rem;
+            transition: border-color 0.2s;
+        }
+
+        #user-input:focus {
+            border-color: var(--accent);
+        }
+
+        #send-btn {
+            background-color: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 24px;
+            padding: 0 20px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        #send-btn:hover {
+            background-color: #66bb6a;
+        }
+        
+        #send-btn:disabled {
+            background-color: #c8e6c9;
+            cursor: not-allowed;
+        }
+
+        /* Loading indicator for when AI is thinking but hasn't streamed yet */
+        .typing-indicator {
+            font-style: italic;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app-container">
+        <header>
+            <h1>ZenNode</h1>
+            <p>Academic Wellness & Pacing Assistant</p>
+        </header>
+
+        <div id="chat-box">
+            <div class="message bot-message">
+                Hello. I know things can get overwhelming quickly. Take a deep breath. What are we working on today?
+            </div>
+        </div>
+
+        <div style="padding: 0 20px;"><span id="typing" class="typing-indicator">ZenNode is typing...</span></div>
+
+        <div id="input-area">
+            <input type="text" id="user-input" placeholder="What is the hardest part right now?" autocomplete="off" />
+            <button id="send-btn">Send</button>
+        </div>
+    </div>
+
+    <script>
+        // Vanilla JavaScript for Stream Handling
+        const chatBox = document.getElementById('chat-box');
+        const userInput = document.getElementById('user-input');
+        const sendBtn = document.getElementById('send-btn');
+        const typingIndicator = document.getElementById('typing');
+
+        // Allow sending with 'Enter' key
+        userInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') sendMessage();
+        });
+
+        sendBtn.addEventListener('click', sendMessage);
+
+        async function sendMessage() {
+            const message = userInput.value.trim();
+            if (!message) return;
+
+            // 1. Append User Message to UI
+            appendMessage(message, 'user-message');
+            userInput.value = '';
+            
+            // Disable input while waiting
+            sendBtn.disabled = true;
+            userInput.disabled = true;
+            typingIndicator.style.display = 'block';
+
+            // 2. Prepare the empty Bot Message bubble
+            const botMessageDiv = document.createElement('div');
+            botMessageDiv.className = 'message bot-message';
+            chatBox.appendChild(botMessageDiv);
+            scrollToBottom();
+
+            try {
+                // 3. Connect to FastAPI backend
+                const response = await fetch('http://localhost:8000/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: message })
+                });
+
+                if (!response.ok) throw new Error('Network response was not ok');
+
+                typingIndicator.style.display = 'none'; // Hide typing indicator once stream starts
+
+                // 4. CRITICAL: Handle the Streaming Response
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder('utf-8');
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break; // Stream is finished
+                    
+                    // Decode the chunk of bytes into text
+                    const chunk = decoder.decode(value, { stream: true });
+                    
+                    // Append the chunk to the DOM in real-time
+                    // Convert line breaks to HTML breaks for formatting
+                    botMessageDiv.innerHTML += chunk.replace(/\n/g, '<br>'); 
+                    
+                    scrollToBottom();
+                }
+
+            } catch (error) {
+                console.error('Error:', error);
+                botMessageDiv.innerHTML = "<em>[Connection Error. Please check if the FastAPI server is running on port 8000.]</em>";
+                typingIndicator.style.display = 'none';
+            } finally {
+                // Re-enable inputs
+                sendBtn.disabled = false;
+                userInput.disabled = false;
+                userInput.focus();
+                scrollToBottom();
+            }
+        }
+
+        function appendMessage(text, className) {
+            const div = document.createElement('div');
+            div.className = `message ${className}`;
+            div.textContent = text;
+            chatBox.appendChild(div);
+            scrollToBottom();
+        }
+
+        function scrollToBottom() {
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+    </script>
+</body>
+</html>
